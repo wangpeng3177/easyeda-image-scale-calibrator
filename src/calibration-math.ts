@@ -373,3 +373,102 @@ export function buildCalibrationMarkers(
 	}
 	return markers;
 }
+
+export type PolylineFailureReason = 'empty' | 'closed_shape' | 'coincident_endpoints' | 'invalid';
+
+export interface PolylineExtractionSuccess {
+	ok: true;
+	p1: Point2D;
+	p2: Point2D;
+	vertexCount: number;
+}
+
+export interface PolylineExtractionFailure {
+	ok: false;
+	reason: PolylineFailureReason;
+}
+
+export type PolylineExtractionResult = PolylineExtractionSuccess | PolylineExtractionFailure;
+
+function isFiniteNumber(value: unknown): value is number {
+	return typeof value === 'number' && Number.isFinite(value);
+}
+
+/** Extract start and end points from a PCB polyline polygon source array. */
+export function extractPolylineEndpoints(source: unknown): PolylineExtractionResult {
+	if (!Array.isArray(source) || source.length === 0) {
+		return { ok: false, reason: 'empty' };
+	}
+
+	let arr: Array<unknown> = source;
+	if (Array.isArray(source[0])) {
+		if (source.length > 1) {
+			return { ok: false, reason: 'closed_shape' };
+		}
+		arr = source[0];
+		if (!Array.isArray(arr) || arr.length === 0) {
+			return { ok: false, reason: 'empty' };
+		}
+	}
+
+	let mode: 'L' | 'ARC' | 'CARC' | 'C' = 'L';
+	const vertices: Array<Point2D> = [];
+	let i = 0;
+
+	while (i < arr.length) {
+		const token = arr[i];
+		if (typeof token === 'string') {
+			const cmd = token.trim().toUpperCase();
+			if (cmd === 'R' || cmd === 'CIRCLE') {
+				return { ok: false, reason: 'closed_shape' };
+			}
+			if (cmd === 'L' || cmd === 'ARC' || cmd === 'CARC' || cmd === 'C') {
+				mode = cmd;
+				i += 1;
+				continue;
+			}
+			return { ok: false, reason: 'invalid' };
+		}
+
+		if (mode === 'L') {
+			if (!isFiniteNumber(arr[i]) || !isFiniteNumber(arr[i + 1])) {
+				return { ok: false, reason: 'invalid' };
+			}
+			vertices.push({ x: arr[i] as number, y: arr[i + 1] as number });
+			i += 2;
+		}
+		else if (mode === 'ARC' || mode === 'CARC') {
+			if (!isFiniteNumber(arr[i]) || !isFiniteNumber(arr[i + 1]) || !isFiniteNumber(arr[i + 2])) {
+				return { ok: false, reason: 'invalid' };
+			}
+			vertices.push({ x: arr[i + 1] as number, y: arr[i + 2] as number });
+			i += 3;
+		}
+		else {
+			if (
+				!isFiniteNumber(arr[i])
+				|| !isFiniteNumber(arr[i + 1])
+				|| !isFiniteNumber(arr[i + 2])
+				|| !isFiniteNumber(arr[i + 3])
+				|| !isFiniteNumber(arr[i + 4])
+				|| !isFiniteNumber(arr[i + 5])
+			) {
+				return { ok: false, reason: 'invalid' };
+			}
+			vertices.push({ x: arr[i + 4] as number, y: arr[i + 5] as number });
+			i += 6;
+		}
+	}
+
+	if (vertices.length < 2) {
+		return { ok: false, reason: 'invalid' };
+	}
+
+	const p1 = vertices[0];
+	const p2 = vertices[vertices.length - 1];
+	if (Math.hypot(p2.x - p1.x, p2.y - p1.y) < 1e-6) {
+		return { ok: false, reason: 'coincident_endpoints' };
+	}
+
+	return { ok: true, p1, p2, vertexCount: vertices.length };
+}

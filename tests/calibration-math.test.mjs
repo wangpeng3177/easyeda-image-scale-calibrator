@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
 	buildCalibrationMarkers,
 	calculateCalibration,
+	extractPolylineEndpoints,
 	formatLength,
 	fromMil,
 	measureSpanMil,
@@ -225,4 +226,81 @@ test('buildCalibrationMarkers produces crosshairs and connecting line', () => {
 
 	const m2 = buildCalibrationMarkers({ x: 100, y: 200 }, { x: 500, y: 200 }, baseImage);
 	assert.equal(m2.length, 7); // 2*(circle+2 lines) + 1 connecting line
+});
+
+test('extractPolylineEndpoints handles 2-point lines, multi-segment polylines, and mixed open paths', () => {
+	const line = extractPolylineEndpoints([100, 200, 'L', 500, 300]);
+	assert.deepEqual(line, {
+		ok: true,
+		p1: { x: 100, y: 200 },
+		p2: { x: 500, y: 300 },
+		vertexCount: 2,
+	});
+
+	const multi = extractPolylineEndpoints([100, 200, 'L', 500, 200, 500, 600]);
+	assert.deepEqual(multi, {
+		ok: true,
+		p1: { x: 100, y: 200 },
+		p2: { x: 500, y: 600 },
+		vertexCount: 3,
+	});
+
+	const leadingL = extractPolylineEndpoints(['L', 10, 20, 30, 40]);
+	assert.equal(leadingL.ok, true);
+	if (leadingL.ok) {
+		assert.deepEqual(leadingL.p1, { x: 10, y: 20 });
+		assert.deepEqual(leadingL.p2, { x: 30, y: 40 });
+	}
+
+	const plainCoords = extractPolylineEndpoints([10, 20, 30, 40]);
+	assert.equal(plainCoords.ok, true);
+	if (plainCoords.ok) {
+		assert.deepEqual(plainCoords.p1, { x: 10, y: 20 });
+		assert.deepEqual(plainCoords.p2, { x: 30, y: 40 });
+	}
+
+	const singleRing = extractPolylineEndpoints([[10, 20, 'L', 30, 40]]);
+	assert.equal(singleRing.ok, true);
+	if (singleRing.ok) {
+		assert.deepEqual(singleRing.p1, { x: 10, y: 20 });
+		assert.deepEqual(singleRing.p2, { x: 30, y: 40 });
+	}
+
+	const mixed = extractPolylineEndpoints([0, 0, 'L', 100, 0, 'ARC', 90, 200, 100, 'CARC', -45, 250, 150, 'C', 260, 170, 280, 190, 300, 200]);
+	assert.deepEqual(mixed, {
+		ok: true,
+		p1: { x: 0, y: 0 },
+		p2: { x: 300, y: 200 },
+		vertexCount: 5,
+	});
+});
+
+test('extractPolylineEndpoints rejects closed shapes, coincident endpoints, and malformed arrays', () => {
+	assert.deepEqual(
+		extractPolylineEndpoints(['R', 18015.8791, 9032.1944, 3376.2805, 8425.3923, 0, 0]),
+		{ ok: false, reason: 'closed_shape' },
+	);
+	assert.deepEqual(
+		extractPolylineEndpoints(['CIRCLE', 100, 200, 50]),
+		{ ok: false, reason: 'closed_shape' },
+	);
+	assert.deepEqual(
+		extractPolylineEndpoints([[0, 0, 'L', 10, 0], [1, 1, 'L', 2, 2]]),
+		{ ok: false, reason: 'closed_shape' },
+	);
+
+	assert.deepEqual(
+		extractPolylineEndpoints([0, 0, 'L', 100, 0, 100, 100, 0, 0]),
+		{ ok: false, reason: 'coincident_endpoints' },
+	);
+	assert.deepEqual(
+		extractPolylineEndpoints([50, 50, 'L', 50, 50]),
+		{ ok: false, reason: 'coincident_endpoints' },
+	);
+
+	assert.deepEqual(extractPolylineEndpoints([]), { ok: false, reason: 'empty' });
+	assert.deepEqual(extractPolylineEndpoints(null), { ok: false, reason: 'empty' });
+	assert.deepEqual(extractPolylineEndpoints([100]), { ok: false, reason: 'invalid' });
+	assert.deepEqual(extractPolylineEndpoints([0, 0, 'UNKNOWN', 10, 10]), { ok: false, reason: 'invalid' });
+	assert.deepEqual(extractPolylineEndpoints([0, 0, 'ARC', 90, 10]), { ok: false, reason: 'invalid' });
 });

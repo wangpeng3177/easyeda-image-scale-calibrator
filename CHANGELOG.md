@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.5 (2026-12-12)
+- Fixed "读取选中直线" failing on graphic straight lines / polylines (`PCB_PrimitivePolyline`, e.g., lines drawn on Document/Silkscreen/Mechanical/Board Outline layers) and added support for `Arc` traces.
+- Added smart diagnostics when closed rectangles/circles or unsupported primitives are selected.
+- Extended optional post-calibration deletion ("校准后删除参考图元") to support `Polyline`, `Line`, `Arc`, and `Dimension`.
+
 ## 1.0.4 (2026-12-12)
 - Added original custom 1:1 extension icon (`images/logo.png`).
 - Updated `README.md`, `README.en.md`, `CHANGELOG.md`, `package.json`, `.gitignore`, and MIT `LICENSE` for open-source and EasyEDA Extensions Marketplace release.

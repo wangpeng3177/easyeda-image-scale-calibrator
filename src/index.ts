@@ -5,12 +5,14 @@ import type {
 	ImageKind,
 	MeasureBasis,
 	Point2D,
+	PolylineFailureReason,
 	ScaleMode,
 } from './calibration-math';
 import extensionConfig from '../extension.json' with { type: 'json' };
 import {
 	buildCalibrationMarkers,
 	calculateCalibration,
+	extractPolylineEndpoints,
 	formatLength,
 	measureSpanMil,
 } from './calibration-math';
@@ -57,6 +59,8 @@ const LAYER_FALLBACK_NAMES: Record<number, string> = {
 	14: '机械层',
 };
 
+export type SourceRefKind = 'line' | 'polyline' | 'arc' | 'dimension';
+
 export interface CalibratorPrefs {
 	unit: DisplayUnit;
 	measureBasis: MeasureBasis;
@@ -96,6 +100,7 @@ interface SessionState {
 	p1: Point2D | null;
 	p2: Point2D | null;
 	sourceLineId: string | null;
+	sourceRefKind: SourceRefKind | null;
 	activeTabId: string | null;
 	prefs: CalibratorPrefs;
 	lastNotice?: { type: 'success' | 'warn' | 'error' | 'info'; text: string };
@@ -125,6 +130,7 @@ const session: SessionState = {
 	p1: null,
 	p2: null,
 	sourceLineId: null,
+	sourceRefKind: null,
 	activeTabId: null,
 	prefs: { ...DEFAULT_PREFS },
 };
@@ -645,6 +651,7 @@ async function handlePickPointShortcut(mode: 'next' | 'p1' | 'p2'): Promise<Cali
 
 		const pt: Point2D = { x: pos.x, y: pos.y };
 		session.sourceLineId = null;
+		session.sourceRefKind = null;
 
 		if (mode === 'p1' || (mode === 'next' && (!session.p1 || (session.p1 && session.p2)))) {
 			session.p1 = pt;
@@ -714,6 +721,7 @@ async function clearPoints(): Promise<CalibratorSnapshot> {
 	session.p1 = null;
 	session.p2 = null;
 	session.sourceLineId = null;
+	session.sourceRefKind = null;
 	session.pickingActive = false;
 	session.lastNotice = undefined;
 	closePickTipToast();
@@ -840,41 +848,112 @@ async function importPointsFromSelection(): Promise<CalibratorSnapshot> {
 	let foundP1: Point2D | null = null;
 	let foundP2: Point2D | null = null;
 	let sourceLineId: string | null = null;
+	let sourceRefKind: SourceRefKind | null = null;
 	let sourceLabel = '';
+	let polylineRejectReason: PolylineFailureReason | null = null;
+	const nonImageTypes: Array<string> = [];
 
 	for (const prim of selected) {
 		const type = prim.getState_PrimitiveType();
-		if (type === 'Line') {
-			const line = prim as IPCB_PrimitiveLine;
-			foundP1 = { x: Number(line.getState_StartX()), y: Number(line.getState_StartY()) };
-			foundP2 = { x: Number(line.getState_EndX()), y: Number(line.getState_EndY()) };
-			sourceLineId = line.getState_PrimitiveId();
-			sourceLabel = '直线';
-			break;
+		if (type && type !== EPCB_PrimitiveType.IMAGE && type !== EPCB_PrimitiveType.OBJECT) {
+			nonImageTypes.push(String(type));
 		}
-		if (type === 'Dimension') {
+
+		if (type === EPCB_PrimitiveType.LINE) {
+			const line = prim as IPCB_PrimitiveLine;
+			const p1 = { x: Number(line.getState_StartX()), y: Number(line.getState_StartY()) };
+			const p2 = { x: Number(line.getState_EndX()), y: Number(line.getState_EndY()) };
+			if (
+				Number.isFinite(p1.x)
+				&& Number.isFinite(p1.y)
+				&& Number.isFinite(p2.x)
+				&& Number.isFinite(p2.y)
+				&& Math.hypot(p2.x - p1.x, p2.y - p1.y) >= 1e-6
+			) {
+				foundP1 = p1;
+				foundP2 = p2;
+				sourceLineId = line.getState_PrimitiveId();
+				sourceRefKind = 'line';
+				sourceLabel = '导线';
+				break;
+			}
+		}
+
+		if (type === EPCB_PrimitiveType.POLYLINE) {
+			const poly = prim as IPCB_PrimitivePolyline;
+			const polyObj = poly.getState_Polygon();
+			const rawSource = polyObj && typeof polyObj.getSource === 'function' ? polyObj.getSource() : polyObj;
+			const extracted = extractPolylineEndpoints(rawSource);
+			if (extracted.ok) {
+				foundP1 = extracted.p1;
+				foundP2 = extracted.p2;
+				sourceLineId = poly.getState_PrimitiveId();
+				sourceRefKind = 'polyline';
+				sourceLabel = extracted.vertexCount > 2 ? '折线（首尾端点）' : '直线';
+				break;
+			}
+			polylineRejectReason = extracted.reason;
+		}
+
+		if (type === EPCB_PrimitiveType.DIMENSION) {
 			const dim = prim as IPCB_PrimitiveDimension;
 			const pts = extractDimensionPoints(dim.getState_CoordinateSet());
-			if (pts) {
+			if (pts && Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) >= 1e-6) {
 				foundP1 = pts[0];
 				foundP2 = pts[1];
-				sourceLineId = null;
+				sourceLineId = dim.getState_PrimitiveId();
+				sourceRefKind = 'dimension';
 				sourceLabel = '尺寸标注';
+				break;
+			}
+		}
+
+		if (type === EPCB_PrimitiveType.ARC) {
+			const arc = prim as IPCB_PrimitiveArc;
+			const p1 = { x: Number(arc.getState_StartX()), y: Number(arc.getState_StartY()) };
+			const p2 = { x: Number(arc.getState_EndX()), y: Number(arc.getState_EndY()) };
+			if (
+				Number.isFinite(p1.x)
+				&& Number.isFinite(p1.y)
+				&& Number.isFinite(p2.x)
+				&& Number.isFinite(p2.y)
+				&& Math.hypot(p2.x - p1.x, p2.y - p1.y) >= 1e-6
+			) {
+				foundP1 = p1;
+				foundP2 = p2;
+				sourceLineId = arc.getState_PrimitiveId();
+				sourceRefKind = 'arc';
+				sourceLabel = '圆弧线';
 				break;
 			}
 		}
 	}
 
 	if (!foundP1 || !foundP2) {
-		const msg = '未检测到选中的直线或尺寸标注。请先在画布上选中 1 条参考直线/尺寸标注，或直接用 Alt+Q 取点。';
+		let msg = '未检测到选中的直线、折线或尺寸标注。请先在画布上选中 1 条参考直线/折线/导线/尺寸标注，或直接按 F2 / Alt+Q 取点。';
+		let toast = '请先在画布选中一条直线、折线或标注';
+		if (polylineRejectReason === 'closed_shape') {
+			msg = '选中的图形为矩形或圆形闭合轮廓，无法自动确定两点；请绘制开放的直线/折线、导线或尺寸标注后选中，或按 F2 直接取点。';
+			toast = '闭合矩形/圆形无法直接作为两点参考';
+		}
+		else if (polylineRejectReason === 'coincident_endpoints') {
+			msg = '选中的折线首尾端点重合（闭合图形或长度为 0），无法作为两点参考；请绘制开放的直线/折线、导线或尺寸标注，或按 F2 取点。';
+			toast = '闭合或零长度折线无法作为两点参考';
+		}
+		else if (nonImageTypes.length > 0) {
+			const typeList = [...new Set(nonImageTypes)].join(', ');
+			msg = `当前选中图元类型为 [${typeList}]，暂不支持读取端点。请选中直线/折线、导线、圆弧或尺寸标注，或按 F2 取点。`;
+		}
+
 		session.lastNotice = { type: 'warn', text: msg };
-		eda.sys_Message.showToastMessage('请先在画布选中一条直线或标注', ESYS_ToastMessageType.WARNING, 3);
+		eda.sys_Message.showToastMessage(toast, ESYS_ToastMessageType.WARNING, 3);
 		return syncSnapshot(images);
 	}
 
 	session.p1 = foundP1;
 	session.p2 = foundP2;
 	session.sourceLineId = sourceLineId;
+	session.sourceRefKind = sourceRefKind;
 	session.pickingActive = false;
 	closePickTipToast();
 
@@ -1045,11 +1124,25 @@ async function applyCalibration(payload: ApplyCalibrationPayload): Promise<Calib
 
 		if (payload.deleteRefLine && session.sourceLineId) {
 			try {
-				await eda.pcb_PrimitiveLine.delete([session.sourceLineId]);
+				switch (session.sourceRefKind) {
+					case 'polyline':
+						await eda.pcb_PrimitivePolyline.delete([session.sourceLineId]);
+						break;
+					case 'arc':
+						await eda.pcb_PrimitiveArc.delete([session.sourceLineId]);
+						break;
+					case 'dimension':
+						await eda.pcb_PrimitiveDimension.delete([session.sourceLineId]);
+						break;
+					default:
+						await eda.pcb_PrimitiveLine.delete([session.sourceLineId]);
+						break;
+				}
 				session.sourceLineId = null;
+				session.sourceRefKind = null;
 			}
 			catch {
-				// Ignore optional line cleanup failure
+				// Ignore optional reference primitive cleanup failure
 			}
 		}
 
