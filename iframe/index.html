@@ -1,0 +1,1025 @@
+<!doctype html>
+<html lang="zh-Hans">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>PCB参考图 1:1 校准</title>
+		<style>
+			:root {
+				--bg: #f5f7fa;
+				--card: #ffffff;
+				--border: #dfe4ec;
+				--text: #1c2430;
+				--muted: #64748b;
+				--accent: #2563eb;
+				--accent-hover: #1d4ed8;
+				--accent-soft: #eff6ff;
+				--success: #059669;
+				--success-soft: #ecfdf5;
+				--warn: #d97706;
+				--warn-soft: #fffbeb;
+				--error: #dc2626;
+				--error-soft: #fef2f2;
+				--mono: 'Cascadia Mono', 'Consolas', 'Courier New', monospace;
+				--sans: 'Microsoft YaHei UI', 'PingFang SC', system-ui, -apple-system, sans-serif;
+			}
+
+			@media (prefers-color-scheme: dark) {
+				:root {
+					--bg: #1e2126;
+					--card: #262a31;
+					--border: #383e48;
+					--text: #e6edf3;
+					--muted: #9aa4b2;
+					--accent: #3b82f6;
+					--accent-hover: #2563eb;
+					--accent-soft: rgba(59, 130, 246, 0.14);
+					--success: #34d399;
+					--success-soft: rgba(16, 185, 129, 0.14);
+					--warn: #fbbf24;
+					--warn-soft: rgba(245, 158, 11, 0.14);
+					--error: #f87171;
+					--error-soft: rgba(239, 68, 68, 0.14);
+				}
+			}
+
+			* {
+				box-sizing: border-box;
+			}
+
+			body {
+				margin: 0;
+				padding: 8px;
+				font-family: var(--sans);
+				font-size: 12px;
+				line-height: 1.35;
+				color: var(--text);
+				background: var(--bg);
+				user-select: none;
+			}
+
+			.app {
+				display: flex;
+				flex-direction: column;
+				gap: 6px;
+			}
+
+			.card {
+				background: var(--card);
+				border: 1px solid var(--border);
+				border-radius: 8px;
+				padding: 7px 9px;
+			}
+
+			.card-head {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				margin-bottom: 5px;
+				gap: 6px;
+			}
+
+			.step-title {
+				display: flex;
+				align-items: center;
+				gap: 6px;
+				font-weight: 600;
+				font-size: 12px;
+			}
+
+			.step-num {
+				width: 17px;
+				height: 17px;
+				border-radius: 50%;
+				background: var(--accent);
+				color: #fff;
+				font-size: 11px;
+				font-weight: 700;
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				flex-shrink: 0;
+			}
+
+			.badge {
+				font-size: 10px;
+				padding: 1px 6px;
+				border-radius: 999px;
+				background: var(--accent-soft);
+				color: var(--accent);
+				font-weight: 600;
+			}
+
+			.badge.warn {
+				background: var(--warn-soft);
+				color: var(--warn);
+			}
+
+			.badge.success {
+				background: var(--success-soft);
+				color: var(--success);
+			}
+
+			.row {
+				display: flex;
+				align-items: center;
+				gap: 6px;
+			}
+
+			.row + .row {
+				margin-top: 6px;
+			}
+
+			select,
+			input[type='number'] {
+				width: 100%;
+				height: 27px;
+				padding: 0 8px;
+				border-radius: 6px;
+				border: 1px solid var(--border);
+				background: var(--bg);
+				color: var(--text);
+				font-size: 12px;
+				outline: none;
+			}
+
+			select:focus,
+			input[type='number']:focus {
+				border-color: var(--accent);
+			}
+
+			input[type='number'] {
+				font-family: var(--mono);
+				font-weight: 600;
+			}
+
+			button {
+				height: 27px;
+				padding: 0 10px;
+				border-radius: 6px;
+				border: 1px solid var(--border);
+				background: var(--card);
+				color: var(--text);
+				font-size: 12px;
+				font-family: var(--sans);
+				cursor: pointer;
+				white-space: nowrap;
+				transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+			}
+
+			button:hover:not(:disabled) {
+				border-color: var(--accent);
+			}
+
+			button:disabled {
+				opacity: 0.45;
+				cursor: not-allowed;
+			}
+
+			button.primary {
+				background: var(--accent);
+				border-color: var(--accent);
+				color: #fff;
+				font-weight: 600;
+			}
+
+			button.primary:hover:not(:disabled) {
+				background: var(--accent-hover);
+			}
+
+			button.active-pick {
+				background: var(--success);
+				border-color: var(--success);
+				color: #fff;
+				font-weight: 600;
+			}
+
+			button.cta {
+				width: 100%;
+				height: 32px;
+				font-size: 13px;
+				font-weight: 600;
+			}
+
+			.meta-line {
+				margin-top: 6px;
+				font-size: 11px;
+				color: var(--muted);
+				display: flex;
+				flex-wrap: wrap;
+				gap: 8px;
+				font-family: var(--mono);
+			}
+
+			.hint {
+				font-size: 11px;
+				color: var(--muted);
+				margin-top: 5px;
+			}
+
+			kbd {
+				font-family: var(--mono);
+				font-size: 10px;
+				padding: 1px 4px;
+				border: 1px solid var(--border);
+				border-radius: 4px;
+				background: var(--bg);
+			}
+
+			.points-grid {
+				display: grid;
+				grid-template-columns: 1fr 1fr;
+				gap: 6px;
+				margin-top: 5px;
+			}
+
+			.pt-box {
+				padding: 5px 7px;
+				border-radius: 6px;
+				background: var(--bg);
+				border: 1px solid var(--border);
+			}
+
+			.pt-box.ready {
+				border-color: var(--success);
+			}
+
+			.pt-label {
+				font-size: 10px;
+				color: var(--muted);
+				display: flex;
+				justify-content: space-between;
+			}
+
+			.pt-val {
+				margin-top: 2px;
+				font-family: var(--mono);
+				font-size: 11px;
+				font-weight: 600;
+			}
+
+			.measure-bar {
+				margin-top: 5px;
+				padding: 5px 7px;
+				border-radius: 6px;
+				background: var(--accent-soft);
+				color: var(--text);
+				display: flex;
+				justify-content: space-between;
+				align-items: center;
+				font-family: var(--mono);
+				font-size: 11px;
+			}
+
+			.measure-bar strong {
+				color: var(--accent);
+				font-size: 12px;
+			}
+
+			.options-grid {
+				display: grid;
+				grid-template-columns: 1fr 1fr 1fr;
+				gap: 6px;
+				margin-top: 5px;
+			}
+
+			.field-label {
+				display: block;
+				font-size: 10px;
+				color: var(--muted);
+				margin-bottom: 3px;
+			}
+
+			.preview-pill {
+				margin-top: 5px;
+				padding: 5px 7px;
+				border-radius: 6px;
+				background: var(--bg);
+				border: 1px dashed var(--border);
+				font-family: var(--mono);
+				font-size: 11px;
+				color: var(--muted);
+			}
+
+			.preview-pill.ready {
+				border-style: solid;
+				border-color: var(--accent);
+				color: var(--text);
+			}
+
+			.checks {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 10px;
+				margin: 5px 0;
+				font-size: 11px;
+				color: var(--muted);
+			}
+
+			.checks label {
+				display: inline-flex;
+				align-items: center;
+				gap: 4px;
+				cursor: pointer;
+			}
+
+			.notice {
+				padding: 6px 8px;
+				border-radius: 6px;
+				font-size: 11px;
+				border: 1px solid transparent;
+				display: none;
+			}
+
+			.notice.show {
+				display: block;
+			}
+
+			.notice.info {
+				background: var(--accent-soft);
+				border-color: rgba(59, 130, 246, 0.35);
+				color: var(--text);
+			}
+
+			.notice.success {
+				background: var(--success-soft);
+				border-color: rgba(16, 185, 129, 0.35);
+				color: var(--success);
+			}
+
+			.notice.warn {
+				background: var(--warn-soft);
+				border-color: rgba(245, 158, 11, 0.35);
+				color: var(--warn);
+			}
+
+			.notice.error {
+				background: var(--error-soft);
+				border-color: rgba(239, 68, 68, 0.35);
+				color: var(--error);
+			}
+		</style>
+	</head>
+	<body>
+		<div class="app">
+			<!-- Step 1: Target Image -->
+			<div class="card">
+				<div class="card-head">
+					<div class="step-title">
+						<span class="step-num">1</span>
+						<span>目标图片</span>
+					</div>
+					<span id="autoBadge" class="badge" style="display: none">已自动锁定</span>
+				</div>
+				<div class="row">
+					<select id="imageSelect" style="flex: 1; min-width: 0"></select>
+					<button id="locateBtn" type="button" title="在画布上选中并居中缩放查看当前图片">定位</button>
+					<button id="refreshBtn" type="button" title="重新扫描画布上的图片">刷新</button>
+				</div>
+				<div id="imageMeta" class="meta-line">正在扫描画布图片...</div>
+				<div id="multiHint" class="hint" style="display: none; margin-top: 3px"></div>
+			</div>
+
+			<!-- Step 2: Pick Two Points -->
+			<div class="card">
+				<div class="card-head">
+					<div class="step-title">
+						<span class="step-num">2</span>
+						<span>在图片上拾取两点</span>
+					</div>
+					<span id="pickBadge" class="badge" style="display: none">取点中</span>
+				</div>
+				<div class="row">
+					<button id="pickBtn" class="primary" style="flex: 1" type="button">
+						开始画布取点 (F2)
+					</button>
+					<button id="importSelBtn" type="button" title="先在画布画一条直线或尺寸标注并选中，点击直接读取两端点">
+						读取选中直线
+					</button>
+					<button id="clearBtn" type="button">清除</button>
+				</div>
+				<div class="hint">
+					鼠标对准第 1 点按 <kbd>F2</kbd>，移到第 2 点再按 <kbd>F2</kbd>（<kbd>F7</kbd>/<kbd>F8</kbd> 可单独重设点 1/点 2，也兼容 <kbd>Alt+Q</kbd>）。
+				</div>
+				<div id="cursorLine" class="hint" style="font-family: var(--mono); margin-top: 3px">
+					画布光标: 请将鼠标移到 PCB 画布上
+				</div>
+
+				<div class="points-grid">
+					<div id="p1Box" class="pt-box">
+						<div class="pt-label">
+							<span>点 1 (默认固定)</span>
+							<span>F7</span>
+						</div>
+						<div id="p1Val" class="pt-val">未拾取</div>
+					</div>
+					<div id="p2Box" class="pt-box">
+						<div class="pt-label">
+							<span>点 2</span>
+							<span>F8</span>
+						</div>
+						<div id="p2Val" class="pt-val">未拾取</div>
+					</div>
+				</div>
+
+				<div class="measure-bar">
+					<span>当前测量: <strong id="measuredMain">--</strong></span>
+					<span id="measuredDelta">ΔX -- / ΔY --</span>
+				</div>
+			</div>
+
+			<!-- Step 3: Target Distance & Calibrate -->
+			<div class="card">
+				<div class="card-head">
+					<div class="step-title">
+						<span class="step-num">3</span>
+						<span>输入实际距离并拉伸</span>
+					</div>
+				</div>
+				<div class="row">
+					<input id="targetInput" type="number" step="any" min="0" placeholder="输入这两点的实际物理距离..." style="flex: 1" />
+					<select id="unitSelect" style="width: 72px">
+						<option value="mm">mm</option>
+						<option value="mil">mil</option>
+						<option value="inch">inch</option>
+					</select>
+				</div>
+
+				<div class="options-grid">
+					<div>
+						<span class="field-label">测量基准</span>
+						<select id="basisSelect">
+							<option value="distance">两点直线</option>
+							<option value="dx">仅水平 ΔX</option>
+							<option value="dy">仅垂直 ΔY</option>
+						</select>
+					</div>
+					<div>
+						<span class="field-label">拉伸方式</span>
+						<select id="scaleModeSelect">
+							<option value="uniform">等比缩放</option>
+							<option value="widthOnly">仅拉宽 (X)</option>
+							<option value="heightOnly">仅拉高 (Y)</option>
+						</select>
+					</div>
+					<div>
+						<span class="field-label">固定锚点</span>
+						<select id="anchorSelect">
+							<option value="point1">点 1 原地</option>
+							<option value="center">图片中心</option>
+							<option value="topLeft">左上角</option>
+						</select>
+					</div>
+				</div>
+
+				<div id="previewPill" class="preview-pill">
+					拾取两点并输入真实距离后，此处实时显示缩放倍率与新尺寸
+				</div>
+
+				<div class="checks">
+					<label>
+						<input id="lockAfterCheck" type="checkbox" />
+						<span>校准后锁定图片</span>
+					</label>
+					<label id="deleteLineLabel" style="display: none">
+						<input id="deleteLineCheck" type="checkbox" />
+						<span>校准后删除参考直线</span>
+					</label>
+				</div>
+
+				<button id="applyBtn" class="primary cta" type="button" disabled>
+					一键校准缩放 (1:1)
+				</button>
+			</div>
+
+			<div id="noticeBox" class="notice"></div>
+		</div>
+
+		<script>
+			(function () {
+				const MM_PER_MIL = 0.0254;
+				const TOPIC_STATE = 'img-scale-cal:state';
+				const TOPIC_RPC = 'img-scale-cal:rpc';
+				const TOPIC_CMD = 'img-scale-cal:cmd';
+				const TOPIC_REPLY = 'img-scale-cal:reply';
+				const STORAGE_STATE_KEY = 'imgScaleCalState';
+
+				const els = {
+					imageSelect: document.getElementById('imageSelect'),
+					locateBtn: document.getElementById('locateBtn'),
+					refreshBtn: document.getElementById('refreshBtn'),
+					autoBadge: document.getElementById('autoBadge'),
+					imageMeta: document.getElementById('imageMeta'),
+					multiHint: document.getElementById('multiHint'),
+					pickBadge: document.getElementById('pickBadge'),
+					pickBtn: document.getElementById('pickBtn'),
+					cursorLine: document.getElementById('cursorLine'),
+					importSelBtn: document.getElementById('importSelBtn'),
+					clearBtn: document.getElementById('clearBtn'),
+					p1Box: document.getElementById('p1Box'),
+					p2Box: document.getElementById('p2Box'),
+					p1Val: document.getElementById('p1Val'),
+					p2Val: document.getElementById('p2Val'),
+					measuredMain: document.getElementById('measuredMain'),
+					measuredDelta: document.getElementById('measuredDelta'),
+					targetInput: document.getElementById('targetInput'),
+					unitSelect: document.getElementById('unitSelect'),
+					basisSelect: document.getElementById('basisSelect'),
+					scaleModeSelect: document.getElementById('scaleModeSelect'),
+					anchorSelect: document.getElementById('anchorSelect'),
+					previewPill: document.getElementById('previewPill'),
+					lockAfterCheck: document.getElementById('lockAfterCheck'),
+					deleteLineLabel: document.getElementById('deleteLineLabel'),
+					deleteLineCheck: document.getElementById('deleteLineCheck'),
+					applyBtn: document.getElementById('applyBtn'),
+					noticeBox: document.getElementById('noticeBox'),
+				};
+
+				let state = {
+					updatedAt: 0,
+					images: [],
+					selectedTargetId: null,
+					autoDetected: false,
+					selectionBadge: 'manual',
+					p1: null,
+					p2: null,
+					sourceLineId: null,
+					pickingActive: false,
+					prefs: {
+						unit: 'mm',
+						measureBasis: 'distance',
+						scaleMode: 'uniform',
+						anchorMode: 'point1',
+						lockAfterScale: false,
+						deleteRefLine: false,
+					},
+					lastNotice: null,
+				};
+
+				let lastAppliedUpdatedAt = 0;
+				let prevBothReady = false;
+				let lastObservedCanvasImageId = null;
+				const pendingCmds = new Map();
+
+				function toMil(val, unit) {
+					if (!Number.isFinite(val)) return NaN;
+					if (unit === 'mm') return val / MM_PER_MIL;
+					if (unit === 'inch') return val * 1000;
+					return val;
+				}
+
+				function fromMil(mil, unit) {
+					if (!Number.isFinite(mil)) return NaN;
+					if (unit === 'mm') return mil * MM_PER_MIL;
+					if (unit === 'inch') return mil / 1000;
+					return mil;
+				}
+
+				function fmt(mil, unit, decimals) {
+					const d = decimals != null ? decimals : unit === 'mm' ? 3 : unit === 'inch' ? 4 : 1;
+					return fromMil(mil, unit).toFixed(d);
+				}
+
+				function getSelectedImage() {
+					return state.images.find((img) => img.id === state.selectedTargetId) || null;
+				}
+
+				function measureSpan(p1, p2, basis) {
+					const dx = p2.x - p1.x;
+					const dy = p2.y - p1.y;
+					if (basis === 'dx') return Math.abs(dx);
+					if (basis === 'dy') return Math.abs(dy);
+					return Math.hypot(dx, dy);
+				}
+
+				function showLocalNotice(type, text) {
+					if (!text) {
+						els.noticeBox.className = 'notice';
+						els.noticeBox.textContent = '';
+						return;
+					}
+					els.noticeBox.className = 'notice show ' + (type || 'info');
+					els.noticeBox.textContent = text;
+				}
+
+				async function callMain(action, payload) {
+					try {
+						const res = await eda.sys_MessageBus.rpcCall(TOPIC_RPC, { action, payload }, 3000);
+						if (res && res.ok) {
+							applySnapshot(res.data);
+							return res.data;
+						}
+						if (res && res.error) {
+							throw new Error(res.error);
+						}
+					} catch (rpcErr) {
+						// Fallback via publish/subscribe cmd channel
+						try {
+							const reqId = 'req_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+							const data = await new Promise((resolve, reject) => {
+								const timer = setTimeout(() => {
+									pendingCmds.delete(reqId);
+									reject(rpcErr || new Error('扩展通信超时'));
+								}, 3000);
+								pendingCmds.set(reqId, { resolve, reject, timer });
+								eda.sys_MessageBus.publish(TOPIC_CMD, { reqId, action, payload });
+							});
+							applySnapshot(data);
+							return data;
+						} catch (busErr) {
+							throw busErr;
+						}
+					}
+				}
+
+				function renderPreview() {
+					const img = getSelectedImage();
+					const unit = els.unitSelect.value;
+					const basis = els.basisSelect.value;
+					const scaleMode = els.scaleModeSelect.value;
+					const targetVal = Number.parseFloat(els.targetInput.value);
+
+					if (!img || !state.p1 || !state.p2 || !Number.isFinite(targetVal) || targetVal <= 0) {
+						els.previewPill.className = 'preview-pill';
+						els.previewPill.textContent = '拾取两点并输入真实距离后，此处实时显示缩放倍率与新尺寸';
+						els.applyBtn.disabled = true;
+						return;
+					}
+
+					const measuredMil = measureSpan(state.p1, state.p2, basis);
+					if (!Number.isFinite(measuredMil) || measuredMil < 0.01) {
+						els.previewPill.className = 'preview-pill';
+						els.previewPill.textContent = '当前基准下测量距离为 0，请重新取点或更换测量基准';
+						els.applyBtn.disabled = true;
+						return;
+					}
+
+					const targetMil = toMil(targetVal, unit);
+					const ratio = targetMil / measuredMil;
+					if (!Number.isFinite(ratio) || ratio < 0.001 || ratio > 1000) {
+						els.previewPill.className = 'preview-pill';
+						els.previewPill.textContent = '缩放比例超出安全范围 (0.001x ~ 1000x)，请核对单位或数值';
+						els.applyBtn.disabled = true;
+						return;
+					}
+
+					let sw = ratio;
+					let sh = ratio;
+					const rot = ((img.rotation % 360) + 360) % 360;
+					const is90 = Math.abs(rot - 90) < 0.01 || Math.abs(rot - 270) < 0.01;
+					if (scaleMode === 'widthOnly') {
+						sw = is90 ? 1 : ratio;
+						sh = is90 ? ratio : 1;
+					} else if (scaleMode === 'heightOnly') {
+						sw = is90 ? ratio : 1;
+						sh = is90 ? 1 : ratio;
+					}
+
+					const nw = fmt(img.width * sw, unit, 2);
+					const nh = fmt(img.height * sh, unit, 2);
+					els.previewPill.className = 'preview-pill ready';
+					els.previewPill.textContent =
+						'预计倍率: ×' + ratio.toFixed(4) + '  →  新尺寸: ' + nw + ' × ' + nh + ' ' + unit;
+					els.applyBtn.disabled = false;
+				}
+
+				function render() {
+					const unit = els.unitSelect.value || state.prefs.unit || 'mm';
+					const basis = els.basisSelect.value || state.prefs.measureBasis || 'distance';
+
+					// Image list
+					const prevSelected = state.selectedTargetId;
+					els.imageSelect.innerHTML = '';
+					if (state.images.length === 0) {
+						const opt = document.createElement('option');
+						opt.value = '';
+						opt.textContent = '当前画布未检测到图片（请先放置图片）';
+						els.imageSelect.appendChild(opt);
+						els.imageSelect.disabled = true;
+						els.locateBtn.disabled = true;
+						els.imageMeta.textContent = '提示：放置图片后点击「刷新」即可识别。';
+						els.multiHint.style.display = 'none';
+					} else {
+						els.imageSelect.disabled = false;
+						els.locateBtn.disabled = false;
+						for (let i = 0; i < state.images.length; i++) {
+							const item = state.images[i];
+							const opt = document.createElement('option');
+							opt.value = item.id;
+							const num = item.index != null ? item.index : i + 1;
+							const name = item.displayName || (item.kind === 'object' ? '位图/彩印' : '矢量图');
+							const layer = item.layerName || '';
+							opt.textContent =
+								'#' + num + ' ' + name + ' · ' + fmt(item.width, unit, 1) + '×' + fmt(item.height, unit, 1) + unit + (layer ? ' · ' + layer : '');
+							if (item.id === prevSelected) opt.selected = true;
+							els.imageSelect.appendChild(opt);
+						}
+						const cur = getSelectedImage();
+						if (cur) {
+							const w = fmt(cur.width, unit, 2);
+							const h = fmt(cur.height, unit, 2);
+							const cx = fmt(cur.canvasX != null ? cur.canvasX : cur.x, unit, 1);
+							const cy = fmt(cur.canvasY != null ? cur.canvasY : cur.y, unit, 1);
+							const rot = cur.rotation ? ' · 旋转 ' + cur.rotation + '°' : '';
+							const lockTxt = cur.locked ? ' · 已锁定(校准自动解锁)' : '';
+							els.imageMeta.textContent =
+								'尺寸: ' + w + '×' + h + ' ' + unit + ' · 位置: (' + cx + ', ' + cy + ')' + rot + lockTxt;
+						}
+						if (state.images.length > 1) {
+							els.multiHint.style.display = 'block';
+							els.multiHint.textContent =
+								'共 ' + state.images.length + ' 张图：在画布直接点选图片会自动切换，点「定位」居中查看';
+						} else {
+							els.multiHint.style.display = 'none';
+						}
+					}
+
+					if (state.selectionBadge === 'canvas') {
+						els.autoBadge.style.display = 'inline-block';
+						els.autoBadge.className = 'badge success';
+						els.autoBadge.textContent = '跟随画布选中';
+					} else if (state.selectionBadge === 'auto' || state.autoDetected) {
+						els.autoBadge.style.display = 'inline-block';
+						els.autoBadge.className = 'badge';
+						els.autoBadge.textContent = '已自动锁定';
+					} else {
+						els.autoBadge.style.display = 'none';
+					}
+
+					// Picking UI
+					els.pickBadge.style.display = state.pickingActive ? 'inline-block' : 'none';
+					els.pickBtn.className = state.pickingActive ? 'active-pick' : 'primary';
+					els.pickBtn.textContent = state.pickingActive
+						? '取点中 — 到画布按 F2 (点击暂停)'
+						: '开始画布取点 (F2)';
+
+					// Points
+					if (state.p1) {
+						els.p1Box.className = 'pt-box ready';
+						els.p1Val.textContent = fmt(state.p1.x, unit, 2) + ', ' + fmt(state.p1.y, unit, 2) + ' ' + unit;
+					} else {
+						els.p1Box.className = 'pt-box';
+						els.p1Val.textContent = '未拾取';
+					}
+
+					if (state.p2) {
+						els.p2Box.className = 'pt-box ready';
+						els.p2Val.textContent = fmt(state.p2.x, unit, 2) + ', ' + fmt(state.p2.y, unit, 2) + ' ' + unit;
+					} else {
+						els.p2Box.className = 'pt-box';
+						els.p2Val.textContent = '未拾取';
+					}
+
+					const bothReady = Boolean(state.p1 && state.p2);
+					if (bothReady) {
+						const span = measureSpan(state.p1, state.p2, basis);
+						const dx = Math.abs(state.p2.x - state.p1.x);
+						const dy = Math.abs(state.p2.y - state.p1.y);
+						els.measuredMain.textContent = fmt(span, unit) + ' ' + unit;
+						els.measuredDelta.textContent = 'ΔX ' + fmt(dx, unit, 2) + ' / ΔY ' + fmt(dy, unit, 2);
+						if (!prevBothReady) {
+							setTimeout(() => {
+								els.targetInput.focus();
+								els.targetInput.select();
+							}, 40);
+						}
+					} else {
+						els.measuredMain.textContent = '--';
+						els.measuredDelta.textContent = 'ΔX -- / ΔY --';
+					}
+					prevBothReady = bothReady;
+
+					els.deleteLineLabel.style.display = state.sourceLineId ? 'inline-flex' : 'none';
+
+					if (state.lastNotice) {
+						showLocalNotice(state.lastNotice.type, state.lastNotice.text);
+					} else {
+						showLocalNotice('', '');
+					}
+
+					renderPreview();
+				}
+
+				function applySnapshot(snap, syncInputs = false) {
+					if (!snap || typeof snap !== 'object') return;
+					if (snap.updatedAt && snap.updatedAt < lastAppliedUpdatedAt) return;
+					if (snap.updatedAt) lastAppliedUpdatedAt = snap.updatedAt;
+
+					state = snap;
+					if (syncInputs && snap.prefs) {
+						els.unitSelect.value = snap.prefs.unit || 'mm';
+						els.basisSelect.value = snap.prefs.measureBasis || 'distance';
+						els.scaleModeSelect.value = snap.prefs.scaleMode || 'uniform';
+						els.anchorSelect.value = snap.prefs.anchorMode || 'point1';
+						els.lockAfterCheck.checked = Boolean(snap.prefs.lockAfterScale);
+						els.deleteLineCheck.checked = Boolean(snap.prefs.deleteRefLine);
+					}
+					render();
+				}
+
+				async function savePrefChange() {
+					const prefs = {
+						unit: els.unitSelect.value,
+						measureBasis: els.basisSelect.value,
+						scaleMode: els.scaleModeSelect.value,
+						anchorMode: els.anchorSelect.value,
+						lockAfterScale: els.lockAfterCheck.checked,
+						deleteRefLine: els.deleteLineCheck.checked,
+					};
+					render();
+					try {
+						await callMain('updatePrefs', prefs);
+					} catch {
+						// Local render already updated
+					}
+				}
+
+				async function onApply() {
+					const img = getSelectedImage();
+					const targetValue = Number.parseFloat(els.targetInput.value);
+					if (!img) {
+						showLocalNotice('warn', '请先选择目标图片');
+						return;
+					}
+					if (!state.p1 || !state.p2) {
+						showLocalNotice('warn', '请先在画布上拾取两点');
+						return;
+					}
+					if (!Number.isFinite(targetValue) || targetValue <= 0) {
+						showLocalNotice('warn', '请输入大于 0 的实际距离');
+						return;
+					}
+
+					els.applyBtn.disabled = true;
+					els.applyBtn.textContent = '正在校准...';
+					try {
+						await callMain('applyCalibration', {
+							targetId: img.id,
+							targetKind: img.kind,
+							targetValue,
+							unit: els.unitSelect.value,
+							measureBasis: els.basisSelect.value,
+							scaleMode: els.scaleModeSelect.value,
+							anchorMode: els.anchorSelect.value,
+							lockAfterScale: els.lockAfterCheck.checked,
+							deleteRefLine: Boolean(state.sourceLineId && els.deleteLineCheck.checked),
+						});
+					} catch (err) {
+						showLocalNotice('error', err && err.message ? err.message : String(err));
+					} finally {
+						els.applyBtn.textContent = '一键校准缩放 (1:1)';
+						renderPreview();
+					}
+				}
+
+				// Wire UI events
+				els.refreshBtn.addEventListener('click', () => {
+					void callMain('refreshImages').catch((e) => showLocalNotice('error', e.message));
+				});
+
+				els.locateBtn.addEventListener('click', () => {
+					const id = els.imageSelect.value;
+					if (id) {
+						lastObservedCanvasImageId = id;
+						void callMain('locateImage', { id }).catch((e) => showLocalNotice('error', e.message));
+					}
+				});
+
+				els.imageSelect.addEventListener('change', () => {
+					const id = els.imageSelect.value;
+					if (id) {
+						lastObservedCanvasImageId = id;
+						void callMain('selectImage', { id, selectOnCanvas: true }).catch((e) => showLocalNotice('error', e.message));
+					}
+				});
+
+				els.pickBtn.addEventListener('click', () => {
+					void callMain('togglePicking').catch((e) => showLocalNotice('error', e.message));
+				});
+
+				els.importSelBtn.addEventListener('click', () => {
+					void callMain('importFromSelection').catch((e) => showLocalNotice('error', e.message));
+				});
+
+				els.clearBtn.addEventListener('click', () => {
+					void callMain('clearPoints').catch((e) => showLocalNotice('error', e.message));
+				});
+
+				els.targetInput.addEventListener('input', renderPreview);
+				els.targetInput.addEventListener('keydown', (e) => {
+					if (e.key === 'Enter' && !els.applyBtn.disabled) {
+						void onApply();
+					}
+				});
+
+				els.unitSelect.addEventListener('change', () => void savePrefChange());
+				els.basisSelect.addEventListener('change', () => void savePrefChange());
+				els.scaleModeSelect.addEventListener('change', () => void savePrefChange());
+				els.anchorSelect.addEventListener('change', () => void savePrefChange());
+				els.lockAfterCheck.addEventListener('change', () => void savePrefChange());
+				els.deleteLineCheck.addEventListener('change', () => void savePrefChange());
+				els.applyBtn.addEventListener('click', () => void onApply());
+
+				// Forward F2 / F7 / F8 / Alt+Q when IFrame holds keyboard focus
+				window.addEventListener('keydown', (e) => {
+					if (!e.altKey && !e.ctrlKey && !e.metaKey) {
+						if (e.code === 'F2') {
+							e.preventDefault();
+							void callMain('pickPoint', { mode: 'next' }).catch((err) => showLocalNotice('error', err.message));
+							return;
+						}
+						if (e.code === 'F7') {
+							e.preventDefault();
+							void callMain('pickPoint', { mode: 'p1' }).catch((err) => showLocalNotice('error', err.message));
+							return;
+						}
+						if (e.code === 'F8') {
+							e.preventDefault();
+							void callMain('pickPoint', { mode: 'p2' }).catch((err) => showLocalNotice('error', err.message));
+							return;
+						}
+					}
+					if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyQ') {
+						e.preventDefault();
+						void callMain('pickPoint', { mode: 'next' }).catch((err) => showLocalNotice('error', err.message));
+					}
+				});
+
+				// Live cursor coordinate readout directly from PCB canvas
+				setInterval(async () => {
+					try {
+						const pos = await eda.pcb_SelectControl.getCurrentMousePosition();
+						const unit = els.unitSelect.value || 'mm';
+						if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y)) {
+							els.cursorLine.textContent = '画布光标: ' + fmt(pos.x, unit, 2) + ', ' + fmt(pos.y, unit, 2) + ' ' + unit;
+						} else {
+							els.cursorLine.textContent = '画布光标: 请将鼠标移到 PCB 画布上';
+						}
+					} catch {
+						// Ignore transient cursor query errors
+					}
+				}, 180);
+
+				// Subscribe to MessageBus pushes & replies
+				try {
+					eda.sys_MessageBus.subscribe(TOPIC_STATE, (snap) => {
+						applySnapshot(snap, false);
+					});
+					eda.sys_MessageBus.subscribe(TOPIC_REPLY, (msg) => {
+						if (!msg || !msg.reqId) return;
+						const entry = pendingCmds.get(msg.reqId);
+						if (!entry) return;
+						clearTimeout(entry.timer);
+						pendingCmds.delete(msg.reqId);
+						if (msg.ok) entry.resolve(msg.data);
+						else entry.reject(new Error(msg.error || '操作失败'));
+					});
+				} catch {
+					// Fallback polling below keeps state synced
+				}
+
+				// Belt-and-suspenders storage sync & canvas selection watcher
+				setInterval(async () => {
+					try {
+						const snap = await eda.sys_Storage.getExtensionUserConfig(STORAGE_STATE_KEY);
+						if (snap && typeof snap === 'object' && snap.updatedAt > lastAppliedUpdatedAt) {
+							applySnapshot(snap, false);
+						}
+					} catch {
+						// Ignore transient storage reads
+					}
+					try {
+						if (state.images && state.images.length > 0) {
+							const selIds = await eda.pcb_SelectControl.getAllSelectedPrimitives_PrimitiveId();
+							if (Array.isArray(selIds) && selIds.length > 0) {
+								const hitId = selIds.find((sid) => state.images.some((img) => img.id === sid));
+								if (hitId && hitId !== lastObservedCanvasImageId) {
+									lastObservedCanvasImageId = hitId;
+									if (hitId !== state.selectedTargetId) {
+										void callMain('syncFromCanvasSelection', { id: hitId });
+									}
+								}
+							}
+						}
+					} catch {
+						// Ignore selection watcher errors
+					}
+				}, 320);
+
+				// Initial load
+				(async () => {
+					try {
+						const cached = await eda.sys_Storage.getExtensionUserConfig(STORAGE_STATE_KEY);
+						if (cached && typeof cached === 'object') {
+							applySnapshot(cached, true);
+						}
+						const fresh = await callMain('getState');
+						applySnapshot(fresh, true);
+					} catch (err) {
+						showLocalNotice('error', '初始化失败：' + (err && err.message ? err.message : String(err)));
+					}
+				})();
+			})();
+		</script>
+	</body>
+</html>

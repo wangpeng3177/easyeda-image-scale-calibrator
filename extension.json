@@ -1,0 +1,76 @@
+{
+	"name": "pcb-image-scale-calibrator",
+	"uuid": "5a8d0c13a8a64d2fab586819053a63d3",
+	"displayName": "PCB参考图 1:1 校准",
+	"description": "在 PCB / 封装画布上拾取图片中任意两点并输入真实物理距离，一键将图片精准缩放到 1:1 实际尺寸",
+	"version": "1.0.4",
+	"publisher": "wangpeng3177",
+	"engines": {
+		"eda": "^3.2.0"
+	},
+	"license": "MIT",
+	"repository": {
+		"type": "github",
+		"url": "https://github.com/wangpeng3177/easyeda-image-scale-calibrator"
+	},
+	"categories": [
+		"PCB",
+		"Footprint"
+	],
+	"keywords": [
+		"Image",
+		"Scale",
+		"Calibrator",
+		"PCB",
+		"参考图",
+		"1:1",
+		"图片校准",
+		"缩放"
+	],
+	"images": {
+		"logo": "./images/logo.png"
+	},
+	"homepage": "https://github.com/wangpeng3177/easyeda-image-scale-calibrator",
+	"bugs": "https://github.com/wangpeng3177/easyeda-image-scale-calibrator/issues",
+	"activationEvents": {},
+	"entry": "./dist/index",
+	"dependentExtensions": {},
+	"headerMenus": {
+		"pcb": [
+			{
+				"id": "img-scale-cal-pcb-root",
+				"title": "图片校准",
+				"menuItems": [
+					{
+						"id": "img-scale-cal-pcb-open",
+						"title": "两点比例校准面板",
+						"registerFn": "openCalibrator"
+					},
+					{
+						"id": "img-scale-cal-pcb-about",
+						"title": "关于图片两点校准",
+						"registerFn": "showAbout"
+					}
+				]
+			}
+		],
+		"footprint": [
+			{
+				"id": "img-scale-cal-fp-root",
+				"title": "图片校准",
+				"menuItems": [
+					{
+						"id": "img-scale-cal-fp-open",
+						"title": "两点比例校准面板",
+						"registerFn": "openCalibrator"
+					},
+					{
+						"id": "img-scale-cal-fp-about",
+						"title": "关于图片两点校准",
+						"registerFn": "showAbout"
+					}
+				]
+			}
+		]
+	}
+}
