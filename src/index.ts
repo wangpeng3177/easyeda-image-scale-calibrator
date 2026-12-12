@@ -92,7 +92,11 @@ interface SessionState {
 	mouseListenerRegistered: boolean;
 	busInitialized: boolean;
 	pickToastOpen: boolean;
+	isPickingInFlight: boolean;
 	lastPickTimestamp: number;
+	lastPickCompletedAt: number;
+	cachedImages: Array<ImageGeometry>;
+	handledReqIds: Set<string>;
 	selectedTargetId: string | null;
 	selectedTargetKind: ImageKind | null;
 	autoDetected: boolean;
@@ -122,7 +126,11 @@ const session: SessionState = {
 	mouseListenerRegistered: false,
 	busInitialized: false,
 	pickToastOpen: false,
+	isPickingInFlight: false,
 	lastPickTimestamp: 0,
+	lastPickCompletedAt: 0,
+	cachedImages: [],
+	handledReqIds: new Set<string>(),
 	selectedTargetId: null,
 	selectedTargetKind: null,
 	autoDetected: false,
@@ -164,7 +172,7 @@ export async function openCalibrator(): Promise<void> {
 	session.activeTabId = doc.tabId;
 	await loadPrefsFromStorage();
 	ensureBusHandlers();
-	await registerCalibratorShortcuts();
+	await registerCalibratorShortcuts(true);
 	registerCanvasSelectListener();
 	await refreshCanvasImages(true);
 	await syncSnapshot();
@@ -414,6 +422,7 @@ async function refreshCanvasImages(preferCanvasSelection = true): Promise<Array<
 	session.selectedTargetKind = nextKind;
 	session.autoDetected = autoDetected;
 	session.selectionBadge = nextId ? selectionBadge : 'manual';
+	session.cachedImages = images;
 	return images;
 }
 
@@ -568,8 +577,8 @@ async function clearShortcutDuplicates(): Promise<void> {
 	}
 }
 
-async function registerCalibratorShortcuts(): Promise<void> {
-	if (session.shortcutsRegistered) {
+async function registerCalibratorShortcuts(force = false): Promise<void> {
+	if (session.shortcutsRegistered && !force) {
 		return;
 	}
 	try {
@@ -578,7 +587,7 @@ async function registerCalibratorShortcuts(): Promise<void> {
 			SHORTCUT_PICK_F,
 			'图片校准：拾取参考点 (点1→点2)',
 			() => {
-				void handlePickPointShortcut('next');
+				void handlePickPointShortcut('next', false);
 			},
 			SHORTCUT_DOCS,
 			SHORTCUT_SCENES,
@@ -587,7 +596,7 @@ async function registerCalibratorShortcuts(): Promise<void> {
 			SHORTCUT_P1_F,
 			'图片校准：重设点 1',
 			() => {
-				void handlePickPointShortcut('p1');
+				void handlePickPointShortcut('p1', false);
 			},
 			SHORTCUT_DOCS,
 			SHORTCUT_SCENES,
@@ -596,7 +605,7 @@ async function registerCalibratorShortcuts(): Promise<void> {
 			SHORTCUT_P2_F,
 			'图片校准：重设点 2',
 			() => {
-				void handlePickPointShortcut('p2');
+				void handlePickPointShortcut('p2', false);
 			},
 			SHORTCUT_DOCS,
 			SHORTCUT_SCENES,
@@ -605,7 +614,7 @@ async function registerCalibratorShortcuts(): Promise<void> {
 			SHORTCUT_PICK_ALT,
 			'图片校准：拾取参考点 (备用 Alt+Q)',
 			() => {
-				void handlePickPointShortcut('next');
+				void handlePickPointShortcut('next', false);
 			},
 			SHORTCUT_DOCS,
 			SHORTCUT_SCENES,
@@ -622,14 +631,21 @@ async function unregisterCalibratorShortcuts(): Promise<void> {
 	session.shortcutsRegistered = false;
 }
 
-async function handlePickPointShortcut(mode: 'next' | 'p1' | 'p2'): Promise<CalibratorSnapshot | undefined> {
-	if (!session.panelOpen) {
+async function handlePickPointShortcut(
+	mode: 'next' | 'p1' | 'p2',
+	fromIframe = false,
+): Promise<CalibratorSnapshot | undefined> {
+	if (!fromIframe && !session.panelOpen) {
+		return undefined;
+	}
+	if (session.isPickingInFlight) {
 		return undefined;
 	}
 	const now = Date.now();
-	if (now - session.lastPickTimestamp < 150) {
+	if (now - session.lastPickTimestamp < 350 || now - session.lastPickCompletedAt < 350) {
 		return undefined;
 	}
+	session.isPickingInFlight = true;
 	session.lastPickTimestamp = now;
 
 	try {
@@ -640,16 +656,32 @@ async function handlePickPointShortcut(mode: 'next' | 'p1' | 'p2'): Promise<Cali
 		}
 
 		const pos = await eda.pcb_SelectControl.getCurrentMousePosition();
-		if (!pos) {
+		if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) {
 			session.lastNotice = {
 				type: 'warn',
 				text: '未检测到画布光标：请先将鼠标移到 PCB 画布上的图片位置，再按 F2（或 Alt+Q）取点',
 			};
 			eda.sys_Message.showToastMessage('请先将鼠标移到画布上的图片位置，再按 F2 取点', ESYS_ToastMessageType.WARNING, 2);
-			return await syncSnapshot();
+			return await syncSnapshot(session.cachedImages.length > 0 ? session.cachedImages : undefined);
 		}
 
 		const pt: Point2D = { x: pos.x, y: pos.y };
+		const images = session.cachedImages.length > 0 ? session.cachedImages : await refreshCanvasImages(false);
+
+		// Guard against accidental double-trigger or unmoved cursor picking the same spot as Point 1
+		if (mode === 'next' && session.p1 && !session.p2) {
+			const deltaMil = Math.hypot(pt.x - session.p1.x, pt.y - session.p1.y);
+			if (deltaMil < 0.5) {
+				session.pickingActive = true;
+				session.lastNotice = {
+					type: 'warn',
+					text: '光标仍在点 1 原位（已防重复取点），请将鼠标移动到第 2 个参考点后再按 F2',
+				};
+				eda.sys_Message.showToastMessage('请移动鼠标到第 2 个点再按 F2', ESYS_ToastMessageType.WARNING, 2);
+				return await syncSnapshot(images);
+			}
+		}
+
 		session.sourceLineId = null;
 		session.sourceRefKind = null;
 
@@ -681,7 +713,6 @@ async function handlePickPointShortcut(mode: 'next' | 'p1' | 'p2'): Promise<Cali
 			}
 		}
 
-		const images = await refreshCanvasImages(false);
 		const targetImg = images.find(item => item.id === session.selectedTargetId) ?? null;
 		await redrawMarkers(targetImg);
 		return await syncSnapshot(images);
@@ -696,6 +727,10 @@ async function handlePickPointShortcut(mode: 'next' | 'p1' | 'p2'): Promise<Cali
 			// Ignore toast failure
 		}
 		return await syncSnapshot();
+	}
+	finally {
+		session.lastPickCompletedAt = Date.now();
+		session.isPickingInFlight = false;
 	}
 }
 
@@ -1192,6 +1227,12 @@ async function applyCalibration(payload: ApplyCalibrationPayload): Promise<Calib
 }
 
 async function handleAction(action: string, payload?: unknown): Promise<unknown> {
+	// Any live call from the IFrame guarantees the panel is open
+	session.panelOpen = true;
+	if (!session.shortcutsRegistered) {
+		void registerCalibratorShortcuts(false);
+	}
+
 	switch (action) {
 		case 'getState': {
 			const images = await refreshCanvasImages(false);
@@ -1241,7 +1282,7 @@ async function handleAction(action: string, payload?: unknown): Promise<unknown>
 		}
 		case 'pickPoint': {
 			const data = (payload || {}) as { mode?: 'next' | 'p1' | 'p2' };
-			return (await handlePickPointShortcut(data.mode || 'next')) ?? (await syncSnapshot());
+			return (await handlePickPointShortcut(data.mode || 'next', true)) ?? (await syncSnapshot(session.cachedImages.length > 0 ? session.cachedImages : undefined));
 		}
 		case 'clearPoints': {
 			return clearPoints();
@@ -1262,6 +1303,23 @@ async function handleAction(action: string, payload?: unknown): Promise<unknown>
 	}
 }
 
+function isDuplicateReq(reqId?: string): boolean {
+	if (!reqId) {
+		return false;
+	}
+	if (session.handledReqIds.has(reqId)) {
+		return true;
+	}
+	session.handledReqIds.add(reqId);
+	if (session.handledReqIds.size > 60) {
+		const oldest = session.handledReqIds.values().next().value;
+		if (oldest) {
+			session.handledReqIds.delete(oldest);
+		}
+	}
+	return false;
+}
+
 function ensureBusHandlers(): void {
 	if (session.busInitialized) {
 		return;
@@ -1269,7 +1327,10 @@ function ensureBusHandlers(): void {
 	session.busInitialized = true;
 
 	try {
-		eda.sys_MessageBus.rpcService(TOPIC_RPC, async (req: { action: string; payload?: unknown }) => {
+		eda.sys_MessageBus.rpcService(TOPIC_RPC, async (req: { reqId?: string; action: string; payload?: unknown }) => {
+			if (isDuplicateReq(req?.reqId)) {
+				return { ok: true, data: await syncSnapshot(session.cachedImages.length > 0 ? session.cachedImages : undefined) };
+			}
 			try {
 				const data = await handleAction(req.action, req.payload);
 				return { ok: true, data };
@@ -1285,6 +1346,9 @@ function ensureBusHandlers(): void {
 
 	try {
 		eda.sys_MessageBus.subscribe(TOPIC_CMD, async (msg: { reqId?: string; action: string; payload?: unknown }) => {
+			if (isDuplicateReq(msg?.reqId)) {
+				return;
+			}
 			try {
 				const data = await handleAction(msg.action, msg.payload);
 				if (msg.reqId) {

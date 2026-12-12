@@ -603,8 +603,9 @@
 				}
 
 				async function callMain(action, payload) {
+					const reqId = 'req_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
 					try {
-						const res = await eda.sys_MessageBus.rpcCall(TOPIC_RPC, { action, payload }, 3000);
+						const res = await eda.sys_MessageBus.rpcCall(TOPIC_RPC, { reqId, action, payload }, 3000);
 						if (res && res.ok) {
 							applySnapshot(res.data);
 							return res.data;
@@ -613,9 +614,8 @@
 							throw new Error(res.error);
 						}
 					} catch (rpcErr) {
-						// Fallback via publish/subscribe cmd channel
+						// Fallback via publish/subscribe cmd channel (same reqId prevents duplicate execution)
 						try {
-							const reqId = 'req_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
 							const data = await new Promise((resolve, reject) => {
 								const timer = setTimeout(() => {
 									pendingCmds.delete(reqId);
@@ -894,6 +894,7 @@
 				});
 
 				els.pickBtn.addEventListener('click', () => {
+					els.pickBtn.blur();
 					void callMain('togglePicking').catch((e) => showLocalNotice('error', e.message));
 				});
 
@@ -920,29 +921,24 @@
 				els.deleteLineCheck.addEventListener('change', () => void savePrefChange());
 				els.applyBtn.addEventListener('click', () => void onApply());
 
-				// Forward F2 / F7 / F8 / Alt+Q when IFrame holds keyboard focus
+				// Forward F2 / F7 / F8 / Alt+Q when IFrame holds keyboard focus (ignore key-repeat and debounce)
+				let lastKeyPickAt = 0;
 				window.addEventListener('keydown', (e) => {
+					if (e.repeat) return;
+					let mode = null;
 					if (!e.altKey && !e.ctrlKey && !e.metaKey) {
-						if (e.code === 'F2') {
-							e.preventDefault();
-							void callMain('pickPoint', { mode: 'next' }).catch((err) => showLocalNotice('error', err.message));
-							return;
-						}
-						if (e.code === 'F7') {
-							e.preventDefault();
-							void callMain('pickPoint', { mode: 'p1' }).catch((err) => showLocalNotice('error', err.message));
-							return;
-						}
-						if (e.code === 'F8') {
-							e.preventDefault();
-							void callMain('pickPoint', { mode: 'p2' }).catch((err) => showLocalNotice('error', err.message));
-							return;
-						}
+						if (e.code === 'F2') mode = 'next';
+						else if (e.code === 'F7') mode = 'p1';
+						else if (e.code === 'F8') mode = 'p2';
+					} else if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyQ') {
+						mode = 'next';
 					}
-					if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyQ') {
-						e.preventDefault();
-						void callMain('pickPoint', { mode: 'next' }).catch((err) => showLocalNotice('error', err.message));
-					}
+					if (!mode) return;
+					e.preventDefault();
+					const now = Date.now();
+					if (now - lastKeyPickAt < 350) return;
+					lastKeyPickAt = now;
+					void callMain('pickPoint', { mode }).catch((err) => showLocalNotice('error', err.message));
 				});
 
 				// Live cursor coordinate readout directly from PCB canvas

@@ -26,7 +26,7 @@
 
 ## 安装方法
 
-1. 从本项目的 [GitHub Releases](https://github.com/wangpeng3177/easyeda-image-scale-calibrator/releases) 页面或嘉立创EDA扩展市场获取 `.eext` 安装包（如 `pcb-image-scale-calibrator_v1.0.5.eext`）。
+1. 从本项目的 [GitHub Releases](https://github.com/wangpeng3177/easyeda-image-scale-calibrator/releases) 页面或嘉立创EDA扩展市场获取 `.eext` 安装包（如 `pcb-image-scale-calibrator_v1.0.6.eext`）。
 2. 打开 **嘉立创EDA专业版**，点击顶部菜单 **高级 → 扩展管理器...**（旧菜单布局为 **设置 → 扩展 → 扩展管理器...**）。
 3. 点击 **导入**，选择 `.eext` 文件并启用扩展。
 

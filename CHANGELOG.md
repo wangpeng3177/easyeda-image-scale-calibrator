@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.6 (2026-12-12)
+- Fixed duplicate point picks when pressing `F2` / `Alt+Q` (added async in-flight mutex, 350ms post-completion cooldown, `e.repeat` guard, `reqId` RPC/MessageBus deduplication, and coincident-point protection when cursor has not moved from Point 1).
+- Fixed missed point picks by syncing `panelOpen` on live IFrame actions, forcing stale shortcut cleanup on reopen/upgrade, and reusing cached image geometry during picking for instant response.
+
 ## 1.0.5 (2026-12-12)
 - Fixed "读取选中直线" failing on graphic straight lines / polylines (`PCB_PrimitivePolyline`, e.g., lines drawn on Document/Silkscreen/Mechanical/Board Outline layers) and added support for `Arc` traces.
 - Added smart diagnostics when closed rectangles/circles or unsupported primitives are selected.
