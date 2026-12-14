@@ -1,10 +1,12 @@
 # PCB Image 2-Point Scale Calibrator (EasyEDA Pro Extension)
 
-<img src="./images/logo.png" width="96" alt="PCB Image 2-Point Scale Calibrator" />
-
 [简体中文](./README.md) | [GitHub Releases](https://github.com/wangpeng3177/easyeda-image-scale-calibrator/releases)
 
 An EasyEDA Pro extension that rescales imported reference images in PCB or Footprint documents to exact **1:1 physical dimensions** in one click by picking any two known reference points on the image.
+
+## Demo
+
+![PCB Image 2-Point Scale Calibrator Demo](./images/demo.gif)
 
 ## Features
 

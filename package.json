@@ -1,7 +1,7 @@
 {
 	"name": "pcb-image-scale-calibrator",
 	"type": "module",
-	"version": "1.0.6",
+	"version": "1.0.7",
 	"description": "EasyEDA Pro extension: 2-point physical distance scale calibrator for PCB/Footprint images",
 	"author": "wangpeng3177",
 	"license": "MIT",

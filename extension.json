@@ -3,7 +3,7 @@
 	"uuid": "5a8d0c13a8a64d2fab586819053a63d3",
 	"displayName": "PCB参考图 1:1 校准",
 	"description": "在 PCB / 封装画布上拾取图片中任意两点并输入真实物理距离，一键将图片精准缩放到 1:1 实际尺寸",
-	"version": "1.0.6",
+	"version": "1.0.7",
 	"publisher": "wangpeng3177",
 	"engines": {
 		"eda": "^3.2.0"

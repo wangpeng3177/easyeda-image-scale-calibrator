@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.7 (2026-12-14)
+- Added two-point calibration demo GIF (`images/demo.gif`) to `README.md` and `README.en.md`.
+- Removed HTML tags from `README.md` and `README.en.md` to use pure Markdown syntax for EasyEDA Extensions Marketplace compliance.
+
 ## 1.0.6 (2026-12-12)
 - Fixed duplicate point picks when pressing `F2` / `Alt+Q` (added async in-flight mutex, 350ms post-completion cooldown, `e.repeat` guard, `reqId` RPC/MessageBus deduplication, and coincident-point protection when cursor has not moved from Point 1).
 - Fixed missed point picks by syncing `panelOpen` on live IFrame actions, forcing stale shortcut cleanup on reopen/upgrade, and reusing cached image geometry during picking for instant response.
